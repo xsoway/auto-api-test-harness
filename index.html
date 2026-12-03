@@ -165,12 +165,13 @@
     <div>
       <h1 data-en="Agent-oriented API testing<br>and <span class='hl'>case evolution</span> framework."
           data-zh="面向 Agent 的 API 测试<br>与<span class='hl'>用例演进</span>框架。">面向 Agent 的 API 测试<br>与<span class="hl">用例演进</span>框架。</h1>
-      <p class="tagline" data-en="Contracts & changes → executable cases → diagnostic evidence"
-         data-zh="契约与变更 → 可执行用例 → 诊断证据">契约与变更 → 可执行用例 → 诊断证据</p>
-      <p class="sub" data-en="Python + pytest + YAML. HTTP, variables and business assertions are executed by the harness; models participate in planning, candidate generation, semantic diagnosis or report analysis. Pure regression runs offline with LLMOFF=1."
-          data-zh="使用 Python、pytest 和 YAML，把接口契约与变更转成可执行用例，再把回归失败转成诊断证据、复现草稿和待验证的补测候选。HTTP、变量传递和业务断言由 Harness 执行；模型可参与规划、候选生成、语义诊断或报告分析。普通回归在 LLMOFF=1 下离线运行。">使用 Python、pytest 和 YAML，把接口契约与变更转成可执行用例，再把回归失败转成诊断证据、复现草稿和待验证的补测候选。HTTP、变量传递和业务断言由 Harness 执行；模型可参与规划、候选生成、语义诊断或报告分析。普通回归在 LLMOFF=1 下离线运行。</p>
+      <p class="tagline" data-en="OpenAI Agents SDK + Sandbox Agents + Deterministic Test Harness"
+         data-zh="OpenAI Agents SDK + Sandbox Agents + 确定性 API 测试 Harness">OpenAI Agents SDK + Sandbox Agents + 确定性 API 测试 Harness</p>
+      <p class="sub" data-en="Python + pytest + YAML + OpenAI Agents SDK. Deterministic harness executes HTTP, assertions, receipts and mechanical gates; AgentLoop &amp; SandboxAgent handle RCA, self-healing, workspace authoring, lazy-loaded Skills and persistent project Memory. Offline regression runs zero-network with LLMOFF=1."
+          data-zh="使用 Python、pytest、YAML 与 OpenAI Agents SDK：确定性 Harness 执行 HTTP、断言、三字段回执与机械门禁；AgentLoop 与 SandboxAgent 负责证据索引 RCA、禁删断言自愈、隔离工作区写用例、延迟加载 Skills 与项目级长期记忆 Memory。普通回归在 LLMOFF=1 下零网络运行。">使用 Python、pytest、YAML 与 OpenAI Agents SDK：确定性 Harness 执行 HTTP、断言、三字段回执与机械门禁；AgentLoop 与 SandboxAgent 负责证据索引 RCA、禁删断言自愈、隔离工作区写用例、延迟加载 Skills 与项目级长期记忆 Memory。普通回归在 LLMOFF=1 下零网络运行。</p>
       <div class="hero-btns">
         <a class="btn primary" href="https://github.com/xsoway/auto-api-test-harness" data-en="View on GitHub" data-zh="查看 GitHub 仓库">查看 GitHub 仓库</a>
+        <a class="btn ghost" href="https://github.com/xsoway/auto-api-test-harness/releases/tag/v2.0.0" data-en="v2.0.0 Release" data-zh="v2.0.0 发布页">v2.0.0 发布页</a>
         <a class="btn ghost" href="./README.md" data-en="README" data-zh="README">README</a>
       </div>
       <div class="metrics">
@@ -249,6 +250,9 @@
       <div class="card"><h4><code>ah agent</code></h4>
         <p data-en="OpenAI Agents SDK AgentLoop (RCA / Heal / Author / Coordinator) with react &amp; pipeline dual modes and strict Guardrails."
            data-zh="基于 OpenAI Agents SDK 的多 Agent 循环（RCA / 自愈 / 补测 / 协调），支持 react/pipeline 双模式与硬性 Guardrails。">基于 OpenAI Agents SDK 的多 Agent 循环（RCA / 自愈 / 补测 / 协调），支持 react/pipeline 双模式与硬性 Guardrails。</p></div>
+      <div class="card"><h4><code>ah agent sandbox</code></h4>
+        <p data-en="Isolated SandboxAgent workspace with Manifest mounts, Shell, apply_patch, lazy Skills, persistent Memory (memories/MEMORY.md) and local/Docker backends."
+           data-zh="隔离 SandboxAgent 工作区：声明式 Manifest 挂载、Shell + apply_patch 闭环验证、延迟加载 Skills、项目长期记忆 Memory 与 local/Docker 后端切换。">隔离 SandboxAgent 工作区：声明式 Manifest 挂载、Shell + apply_patch 闭环验证、延迟加载 Skills、项目长期记忆 Memory 与 local/Docker 后端切换。</p></div>
       <div class="card"><h4><code>--strict-review</code></h4>
         <p data-en="Three-field verification receipts, snapshot-locked failure bundles, and pytest mechanical gates against zero-assertion green shells."
            data-zh="三字段验真回执、快照锁定失败包与 Pytest 机械质量门禁，彻底拦截零断言假通过。">三字段验真回执、快照锁定失败包与 Pytest 机械质量门禁，彻底拦截零断言假通过。</p></div>
@@ -289,7 +293,11 @@
         <div><span class="dir" data-folder="src">src/ah/</span>
           <div class="hidden" data-wrap="src">
             <div class="file">cli.py</div>
-            <div class="dir" data-folder="agent-c">agent_loop/</div>
+            <div><span class="dir" data-folder="agent-c">agent_loop/</span>
+              <div class="hidden" data-wrap="agent-c">
+                <div class="file">loop.py · agents.py · sandbox.py · guardrails.py · eval.py</div>
+              </div>
+            </div>
             <div class="dir" data-folder="core-c">core/</div>
             <div class="dir" data-folder="harness-c">harness/</div>
             <div class="dir" data-folder="evol-c">evolution.py</div>
@@ -343,8 +351,11 @@
         <p data-en="YAML — single interfaces, multi-step flows, datasets, assertions and retries."
            data-zh="YAML —— 单接口、多步流程、数据集、断言与重试。">YAML —— 单接口、多步流程、数据集、断言与重试。</p></div>
       <div class="card"><h4 data-en="Are candidates auto-written?" data-zh="候选会自动写回吗？">候选会自动写回吗？</h4>
-        <p data-en="ah evolve appends high-score candidates to data/evolution.yaml for review; use ah evolve --undo to revert."
-           data-zh="ah evolve 会把高分候选追加到 data/evolution.yaml 供审查；可用 ah evolve --undo 撤回。">ah evolve 会把高分候选追加到 data/evolution.yaml 供审查；可用 ah evolve --undo 撤回。</p></div>
+        <p data-en="ah evolve appends high-score candidates to data/evolution.yaml for review; ah agent &amp; sandbox only write proposals to drafts/ requiring human approval."
+           data-zh="ah evolve 会把高分候选追加到 data/evolution.yaml 供审查；ah agent 与 sandbox 写操作只落盘到 drafts/，需人工审批合并。">ah evolve 会把高分候选追加到 data/evolution.yaml 供审查；ah agent 与 sandbox 写操作只落盘到 drafts/，需人工审批合并。</p></div>
+      <div class="card"><h4 data-en="Local vs Docker Sandbox?" data-zh="Sandbox 支持哪些后端？">Sandbox 支持哪些后端？</h4>
+        <p data-en="Use --backend local (UnixLocalSandboxClient) for fast local runs or --backend docker (DockerSandboxClient) for isolated CI; secrets are stripped automatically."
+           data-zh="本地调试用 --backend local（UnixLocalSandboxClient），CI 隔离切 --backend docker（DockerSandboxClient）；敏感环境变量自动剥离。">本地调试用 --backend local（UnixLocalSandboxClient），CI 隔离切 --backend docker（DockerSandboxClient）；敏感环境变量自动剥离。</p></div>
     </div>
   </section>
 
