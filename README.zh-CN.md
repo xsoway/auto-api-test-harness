@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://img.shields.io/badge/version-0.1.0-blue"><img src="https://img.shields.io/badge/version-0.1.0-blue" alt="version"></a>
+  <a href="https://img.shields.io/badge/version-2.0.0-blue"><img src="https://img.shields.io/badge/version-2.0.0-blue" alt="version"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
   <a href="https://img.shields.io/badge/Python-3.10%2B-green"><img src="https://img.shields.io/badge/Python-3.10%2B-green" alt="Python 3.10+"></a>
   <a href="https://img.shields.io/badge/status-stable-brightgreen"><img src="https://img.shields.io/badge/status-stable-brightgreen" alt="status"></a>

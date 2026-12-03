@@ -20,7 +20,7 @@ from ah.harness.http import APIResponse, HTTPClient
 from ah.utils.context import Context, ContextManager, render
 from ah.utils.logging import configure_logging, get_logger
 
-__version__ = "0.1.0"
+__version__ = "2.0.0"
 
 __all__ = [
     "APIResponse",

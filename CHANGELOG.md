@@ -2,7 +2,7 @@
 
 All notable changes to `auto-api-test-harness` are documented in this file.
 
-## [Unreleased] — OpenAI Agents SDK + Harness + AgentLoop & Paper & Anchor Report
+## [2.0.0] — 2026-12-03 · OpenAI Agents SDK + Harness + AgentLoop & Paper & Anchor Report
 
 ### Added
 - **Stage 1 · Harness Verification Contract & Mechanical Quality Gates**:
