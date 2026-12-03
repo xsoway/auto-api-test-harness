@@ -170,3 +170,73 @@ def test_html_surfaces_evolution_and_telemetry_cards(tmp_path):
     assert "LLM 用途分布 · 时延" in text
     # 已用功能点详情：按「触发条件/执行/产物」分小节呈现（HTML 内 split('；')）。
     assert "触发条件：" in text and "产物：" in text
+
+
+def test_html_conforms_to_paper_and_anchor_8_tab_report_spec(tmp_path):
+    """验证重构后的 HTML 报告严格符合 Paper & Anchor 8 标签页规范。"""
+    import json
+    import re
+
+    records = [
+        ResultRecord(
+            name="orders.POST",
+            result="PASS",
+            duration=0.042,
+            request={"method": "POST", "path": "/api/orders"},
+            response={"status_code": 200, "text": '{"code":0}'},
+            assertions=[{"type": "eq", "path": "$.code", "passed": True}],
+        ),
+        ResultRecord(
+            name="pay.POST",
+            result="FAIL",
+            duration=0.125,
+            failure_msg="expected 200 got 500",
+            request={"method": "POST", "path": "/api/pay"},
+            response={"status_code": 500, "text": "err"},
+            assertions=[{"type": "status_code", "passed": False}],
+        ),
+    ]
+    text = build_html_report(records, report_dir=str(tmp_path)).read_text(encoding="utf-8")
+
+    # 1) API 自动化测试报告核心区块按序存在（汇总 / 用例 / 性能 / 设计 / Loop / 监控 / 附录）
+    expected_sections = [
+        "view-overview",
+        "view-cases",
+        "view-metrics",
+        "view-design",
+        "view-loop",
+        "view-trace",
+        "view-governance",
+    ]
+    positions = [text.index(f'id="{v}"') for v in expected_sections]
+    assert positions == sorted(positions)
+    assert 'class="api-list"' in text
+    assert 'class="method POST"' in text
+    assert "测试设计" in text
+    assert "AgentLoop 运行状态" in text
+    assert "Agent 监控 / 调度日志" in text
+
+    # 2) Paper & Anchor 暖纸锚青色板，零纯黑/深炭黑底色
+    for token in ("#faf7f1", "#fffdfa", "#f3efe7", "#f7f4ed", "#0e6e63", "#1d345c", "#52377a"):
+        assert token in text
+    assert "#262322" not in text
+
+    # 3) 内联 SVG 延迟分布图
+    assert 'aria-label="延迟分布柱状图"' in text
+
+    # 4) window.__FLOWS__ 与 window.__TRACES__ 契约完整且可 JSON 解析
+    m_flows = re.search(r"window\.__FLOWS__\s*=\s*(\[.*?\]);", text, re.S)
+    m_traces = re.search(r"window\.__TRACES__\s*=\s*(\[.*?\]);", text, re.S)
+    assert m_flows and m_traces
+    flows = json.loads(m_flows.group(1))
+    traces = json.loads(m_traces.group(1))
+    assert len(flows) == 2 and len(traces) == 2
+    for node in flows[0]["nodes"]:
+        for key in ("id", "stage", "label", "desc", "status", "evidence", "events", "detail"):
+            assert key in node
+    trace_keys = (
+        "key", "case_id", "trial_index", "trace_id",
+        "verdict", "steps", "evaluators", "timeline",
+    )
+    for key in trace_keys:
+        assert key in traces[0]

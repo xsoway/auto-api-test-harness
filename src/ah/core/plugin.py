@@ -47,9 +47,13 @@ log = get_logger("plugin")
 
 DEFAULT_DATA_DIR = None
 
+#: 机械质量门禁默认必需的 review 标签（对齐 Pytest 断言有效性门禁）。
+DEFAULT_REVIEW_TAGS: tuple[str, ...] = ("assert-valid", "data-real", "attributable")
+
 # 会话收集器：在 sessionstart 重置，每个执行的用例/流程都会追加，
 # 在 sessionfinish 时排空并写入报告。
 _session_records: list[ResultRecord] = []
+_strict_review_skipped: list[str] = []
 
 
 def _data_dir(config: Any) -> str | None:
@@ -115,16 +119,99 @@ def pytest_addoption(parser: Any) -> None:
         help="CI 判闸（R3）：任一语义判定 flagged（需人工复核）时以非零退出码结束。"
         "默认关闭（LLMOFF=1 下语义判定全 SKIP，绝不误伤 hermetic 运行）。",
     )
+    group.addoption(
+        "--strict-review",
+        action="store_true",
+        default=False,
+        help="启用 Pytest 机械质量门禁：检查 @pytest.mark.review(...) 必需标签，"
+        "缺失标签的用例在收集期标记为 skip。",
+    )
+    group.addoption(
+        "--strict-review-tags",
+        action="store",
+        default=None,
+        help="覆盖 --strict-review 必需标签（逗号分隔，"
+        "默认 assert-valid,data-real,attributable）。",
+    )
+    group.addoption(
+        "--strict-review-fail-on-skip",
+        action="store_true",
+        default=False,
+        help="配合 --strict-review 使用：任一用例因缺 review 标签被 skip 时以退出码 4 失败。",
+    )
+
+
+def _getoption(config: Any, name: str, default: Any = None) -> Any:
+    try:
+        val = config.getoption(name)
+    except (ValueError, KeyError, AttributeError):
+        return default
+    return default if val is None else val
+
+
+def _required_review_tags(config: Any) -> tuple[str, ...]:
+    raw = _getoption(config, "--strict-review-tags", None)
+    if not raw:
+        return DEFAULT_REVIEW_TAGS
+    parsed = tuple(t.strip() for t in str(raw).split(",") if t.strip())
+    return parsed or DEFAULT_REVIEW_TAGS
+
+
+def _collect_item_review_tags(item: Any) -> set[str]:
+    tags: set[str] = set()
+    for mark in item.iter_markers(name="review"):
+        for arg in mark.args:
+            if isinstance(arg, str):
+                for part in arg.split(","):
+                    if part.strip():
+                        tags.add(part.strip())
+            elif isinstance(arg, (list, tuple, set)):
+                for sub in arg:
+                    if str(sub).strip():
+                        tags.add(str(sub).strip())
+    return tags
+
 
 def pytest_configure(config: Any) -> None:
     configure_logging()
+    config.addinivalue_line(
+        "markers",
+        "review(*tags): 机械质量门禁标记（assert-valid / data-real / attributable）。",
+    )
+
+
+def pytest_collection_modifyitems(config: Any, items: list[Any]) -> None:
+    if not _getoption(config, "--strict-review", False):
+        return
+    _strict_review_skipped.clear()
+    required = _required_review_tags(config)
+    for item in items:
+        present = _collect_item_review_tags(item)
+        missing = [tag for tag in required if tag not in present]
+        if missing:
+            reason = f"strict-review gate: missing review tags: {', '.join(missing)}"
+            item.add_marker(pytest.mark.skip(reason=reason))
+            _strict_review_skipped.append(item.nodeid)
 
 
 def pytest_sessionstart(session: Any) -> None:
     _session_records.clear()
+    _strict_review_skipped.clear()
 
 
 def pytest_sessionfinish(session: Any, exitstatus: int) -> None:
+    strict_fail = bool(
+        _getoption(session.config, "--strict-review-fail-on-skip", False)
+        or os.getenv("AH_STRICT_REVIEW_FAIL_ON_SKIP", "").strip().lower()
+        in {"1", "true", "yes", "on"}
+    )
+    if (
+        _getoption(session.config, "--strict-review", False)
+        and strict_fail
+        and _strict_review_skipped
+    ):
+        session.exitstatus = 4
+
     if not _session_records:
         return
     try:

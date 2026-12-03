@@ -10,7 +10,7 @@
 | **B** | 必备文件 | ✅ 通过 | `README.md`(EN) / `README.zh-CN.md`(ZH) / `LICENSE`(MIT, Copyright (c) 2026 Alan_Hsu) / `.gitignore` / `.gitattributes` 全部存在 |
 | **C** | README 质量 | ✅ 通过 | 中英双语双文件、互指切换链接；含 Maintainer / Contributing / Roadmap / FAQ / 架构图 / 目录树释义；快速开始命令实测可跑 |
 | **D** | 敏感信息扫描 | ✅ 通过 | 201 个已跟踪文件全量正则扫描：零绝对本机路径（`/Users/`、`/home/`）；5 处 `authorization` 均为标准 HTTP 头名，非凭据 |
-| **E** | 可验证性 | ✅ 通过 | `LLMOFF=1 ... pytest -q tests projects/demo` → **698 passed** (11.18s)；`uv build` → `dist/auto_api_test_harness-0.1.0.tar.gz` + `-py3-none-any.whl` |
+| **E** | 可验证性 | ✅ 通过 | `LLMOFF=1 ... pytest -q tests projects/demo` → **723 passed** (12.69s)；`ruff` 全过；`uv build` → `dist/auto_api_test_harness-0.1.0.tar.gz` + `-py3-none-any.whl` |
 | **F** | 发布动作授权 | ✅ 已执行 | 用户授权（xsoway，public）。`gh repo create auto-api-test-harness --public --source . --remote origin --push` → `https://github.com/xsoway/auto-api-test-harness`（PUBLIC），远端 `main`=`a26b373`，工作树 clean |
 | **G** | 可发现性 | ✅ 已执行 | `gh repo edit` 已加 6 topics（api-testing/pytest/yaml/test-automation/llm/openapi）+ 描述；`gh repo view --json repositoryTopics` 已验证 |
 | **H** | 项目主页 | ✅ 已上线 | `index.html`（gruvbox 黑金）已生成并提交；**GitHub Pages 官方主页已启用**：`https://xsoway.github.io/auto-api-test-harness/`（source=`main:/` + `.nojekyll` 跳过 Jekyll）；`homepageUrl` 已指向它；本地+线上无头浏览器自测均通过（桌面 + 380px 无溢出、console 零报错）。 |
@@ -63,7 +63,7 @@ gh release create v0.1.0 \
 
 ## K. 质量门禁复盘
 
-- 测试：`pytest -q tests projects/demo` → `698 passed`（E 节）
+- 测试：`pytest -q tests projects/demo` → `723 passed`（含阶段 1/2/3 与故障注入评测集，E 节）
 - 构建：`uv build` 产出 sdist + wheel（E/J 节）
 - 敏感信息：全部已跟踪文件扫描 clean（D 节）
 - 主页：无头浏览器交互自测 16/16 通过 + 380px 响应式无溢出（H 节）

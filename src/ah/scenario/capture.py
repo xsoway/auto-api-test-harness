@@ -367,3 +367,152 @@ def normalize_har(document: dict, catalog: dict, *, capture_id: str = "capture")
 def load_har(path: str | Path, catalog: dict) -> dict:
     """从本地 JSON 文件读取 HAR。"""
     return normalize_har(json.loads(Path(path).read_text(encoding="utf-8")), catalog)
+
+
+# ───────────────────────── 三态关联质量门禁（阶段 3） ─────────────────────────
+
+#: 常见值噪声黑名单：避免 "" / 0 / 1 / true / false 触发伪上下文关联。
+NOISE_VALUES: frozenset[str] = frozenset(
+    {"", "0", "1", "true", "false", "null", "none", "ok", "success"}
+)
+
+#: 语义同义词分组（Tier-2 语义回退匹配）。
+SEMANTIC_SYNONYM_GROUPS: tuple[frozenset[str], ...] = (
+    frozenset({"userid", "buyerid", "ownerid", "creatorid", "uid", "accountid", "memberid"}),
+    frozenset({"orderid", "tradeid", "billid", "oid"}),
+    frozenset({"itemid", "productid", "skuid", "goodsid", "spuid"}),
+    frozenset({"orgid", "tenantid", "companyid", "deptid"}),
+    frozenset({"addressid", "addrid", "shippingaddressid"}),
+)
+
+
+def _norm_field(name: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", str(name or "").lower())
+
+
+def is_noise_value(value: Any) -> bool:
+    """判断一个标量值是否属于常见噪声值（不应参与自动值流关联）。"""
+    if value is None or isinstance(value, bool):
+        return True
+    if isinstance(value, (int, float)) and value in (0, 1):
+        return True
+    return str(value).strip().lower() in NOISE_VALUES
+
+
+def are_semantic_synonyms(
+    field_a: str,
+    field_b: str,
+    extra_groups: list[set[str]] | None = None,
+) -> bool:
+    """判断两个字段名是否属于同一语义同义词组。"""
+    na = _norm_field(field_a)
+    nb = _norm_field(field_b)
+    if not na or not nb:
+        return False
+    if na == nb:
+        return True
+    groups = list(SEMANTIC_SYNONYM_GROUPS)
+    if extra_groups:
+        groups.extend(frozenset(_norm_field(x) for x in g) for g in extra_groups)
+    return any(na in g and nb in g for g in groups)
+
+
+def evaluate_correlation_links(
+    downstream_fields: list[dict[str, Any]],
+    upstream_fields: list[dict[str, Any]],
+    *,
+    extra_semantic_groups: list[set[str]] | None = None,
+) -> dict[str, Any]:
+    """对下游字段与上游响应字段执行三态关联核验并输出质量门禁结论。
+
+    三态：
+    - ``exact``：非噪声精确值命中（Tier 1）。
+    - ``semantic``：语义同义词字典命中（Tier 2）。
+    - ``failed``：无法建立可信上下游关联。
+
+    关联率门禁：
+    - ``>= 0.80``：``green``（``auto_run``，可自动运行）
+    - ``0.50 ~ 0.80``：``amber``（``spot_check``，建议人工抽检）
+    - ``< 0.50``：``red``（``block_ci``，阻断进 CI）
+    """
+    valid_upstream = [
+        u for u in upstream_fields if not is_noise_value(u.get("value"))
+    ]
+    links: list[dict[str, Any]] = []
+    counts = {"exact": 0, "semantic": 0, "failed": 0, "noise_skipped": 0}
+
+    for item in downstream_fields:
+        field_name = str(item.get("field") or "")
+        val = item.get("value")
+        if is_noise_value(val):
+            counts["noise_skipped"] += 1
+            continue
+
+        exact_hit = next(
+            (u for u in valid_upstream if u.get("value") == val),
+            None,
+        )
+        if exact_hit is not None:
+            counts["exact"] += 1
+            links.append(
+                {
+                    "field": field_name,
+                    "state": "exact",
+                    "source_step": exact_hit.get("step_id", ""),
+                    "source_selector": exact_hit.get("selector") or exact_hit.get("field", ""),
+                }
+            )
+            continue
+
+        sem_hit = next(
+            (
+                u
+                for u in valid_upstream
+                if are_semantic_synonyms(
+                    field_name,
+                    str(u.get("field") or u.get("selector") or ""),
+                    extra_groups=extra_semantic_groups,
+                )
+            ),
+            None,
+        )
+        if sem_hit is not None:
+            counts["semantic"] += 1
+            links.append(
+                {
+                    "field": field_name,
+                    "state": "semantic",
+                    "source_step": sem_hit.get("step_id", ""),
+                    "source_selector": sem_hit.get("selector") or sem_hit.get("field", ""),
+                }
+            )
+            continue
+
+        counts["failed"] += 1
+        links.append(
+            {
+                "field": field_name,
+                "state": "failed",
+                "source_step": "",
+                "source_selector": "",
+            }
+        )
+
+    evaluated = counts["exact"] + counts["semantic"] + counts["failed"]
+    rate = round((counts["exact"] + counts["semantic"]) / evaluated, 4) if evaluated else 1.0
+    if rate >= 0.80:
+        gate, action, ci_blocked = "green", "auto_run", False
+    elif rate >= 0.50:
+        gate, action, ci_blocked = "amber", "spot_check", False
+    else:
+        gate, action, ci_blocked = "red", "block_ci", True
+
+    return {
+        "evaluated": evaluated,
+        "counts": counts,
+        "correlation_rate": rate,
+        "gate": gate,
+        "action": action,
+        "ci_blocked": ci_blocked,
+        "links": links,
+    }

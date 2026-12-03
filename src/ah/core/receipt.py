@@ -24,7 +24,10 @@
 
 from __future__ import annotations
 
+import json
+import re
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 #: 回执可通过的判定：断言总数必须 > 0，且全过、无失败；否则不是 PASS。
@@ -34,6 +37,12 @@ _VERDICT_UNVERIFIED = "UNVERIFIED"
 _VERDICT_BLOCKED = "BLOCKED"
 _VERDICT_SKIP = "SKIP"
 _VERDICT_ERROR = "ERROR"
+_VERDICT_STALE = "STALE"
+_VERDICT_NEEDS_HUMAN_REVIEW = "NEEDS_HUMAN_REVIEW"
+
+
+class SnapshotMismatchError(ValueError):
+    """跨快照拼接或快照标识不一致时抛出，防止 Agent 基于混杂上下文产生幻觉。"""
 
 
 def _iso_now() -> str:
@@ -113,6 +122,7 @@ def build_verification_receipt(
     results: List[Any],
     *,
     execution_id: str = "",
+    snapshot_id: str = "",
     environment: str = "",
     started_at: str = "",
     ended_at: str = "",
@@ -123,6 +133,7 @@ def build_verification_receipt(
 
     :param results: 本次执行的各步骤/用例结果（鸭子类型，见模块 docstring）。
     :param execution_id: 执行 ID（缺省按结束时间戳自动生成）。
+    :param snapshot_id: 快照锁定 ID（缺省复用 execution_id，供失败包强绑定）。
     :param environment: 环境标记（如 test/prod），区分 staging 与生产结论。
     :param started_at: 本次回归开始时间（ISO）；缺省用最早一条结果的开始时间。
     :param ended_at: 本次回归结束时间（ISO）；缺省用最晚一条的结束时间/当前时间。
@@ -161,10 +172,13 @@ def build_verification_receipt(
 
     resolved_started = started_at or _earliest_start(results)
     resolved_ended = ended_at or _latest_end(results) or _iso_now()
+    resolved_exec_id = execution_id or f"run-{resolved_ended}"
+    resolved_snapshot = snapshot_id or resolved_exec_id
 
     return {
         "receipt_schema": "verification-receipt/1",
-        "execution_id": execution_id or f"run-{resolved_ended}",
+        "execution_id": resolved_exec_id,
+        "snapshot_id": resolved_snapshot,
         "environment": environment,
         "status": status,
         "verdict": verdict,
@@ -175,6 +189,242 @@ def build_verification_receipt(
         "commit": commit_sha,
         "evidence": evidence or {},
     }
+
+
+def _parse_iso_dt(value: str) -> Optional[datetime]:
+    """解析 ISO-8601 时间串（兼容 ``Z`` 与无时区时间，无时区按 UTC 归一）。"""
+    raw = str(value or "").strip()
+    if not raw:
+        return None
+    normalized = raw[:-1] + "+00:00" if raw.endswith("Z") else raw
+    try:
+        dt = datetime.fromisoformat(normalized)
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def _has_retrievable_evidence(evidence: Any) -> bool:
+    """至少存在一条非空可读回的证据路径/链接。"""
+    if not isinstance(evidence, dict):
+        return False
+    for val in evidence.values():
+        if isinstance(val, str) and val.strip():
+            return True
+        if isinstance(val, (list, tuple)) and any(str(item).strip() for item in val):
+            return True
+    return False
+
+
+def validate_receipt(
+    receipt: Dict[str, Any],
+    *,
+    commit_at: str = "",
+    require_evidence_on_fail: bool = True,
+) -> Dict[str, Any]:
+    """对验真回执执行 3 类「假通过 / 完整性」检测器。
+
+    1. ``zero_assertion_pass``：回执宣称 PASS 但 ``assertions.passed == 0`` → 降级 ``UNVERIFIED``。
+    2. ``stale_result``：给定 ``commit_at`` 且 ``ended_at < commit_at`` → 降级 ``STALE``。
+    3. ``missing_failure_evidence``：失败回执缺少任何可读回证据指针 → 降级 ``NEEDS_HUMAN_REVIEW``。
+    """
+    orig_verdict = str(receipt.get("verdict") or "")
+    effective_verdict = orig_verdict
+    flags: List[str] = []
+    reasons: List[str] = []
+
+    assertions = receipt.get("assertions") or {}
+    assertions_passed = int(assertions.get("passed", 0) or 0)
+    assertions_total = int(assertions.get("total", 0) or 0)
+
+    if orig_verdict == _VERDICT_PASS and (assertions_passed <= 0 or assertions_total <= 0):
+        flags.append("zero_assertion_pass")
+        reasons.append("verdict=PASS 但通过断言数为 0，触发零断言假通过拦截")
+        effective_verdict = _VERDICT_UNVERIFIED
+
+    if commit_at:
+        ended_dt = _parse_iso_dt(str(receipt.get("ended_at") or ""))
+        commit_dt = _parse_iso_dt(commit_at)
+        if ended_dt is not None and commit_dt is not None and ended_dt < commit_dt:
+            flags.append("stale_result")
+            reasons.append(
+                f"回执结束时间 {receipt.get('ended_at')} 早于代码提交时间 {commit_at}，结果陈旧"
+            )
+            effective_verdict = _VERDICT_STALE
+
+    if (
+        require_evidence_on_fail
+        and orig_verdict in {_VERDICT_FAIL, _VERDICT_ERROR}
+        and not _has_retrievable_evidence(receipt.get("evidence"))
+    ):
+        flags.append("missing_failure_evidence")
+        reasons.append("失败回执缺少可读回的证据路径/链接，降级为人工复核")
+        if effective_verdict == orig_verdict:
+            effective_verdict = _VERDICT_NEEDS_HUMAN_REVIEW
+
+    return {
+        "valid": len(flags) == 0,
+        "original_verdict": orig_verdict,
+        "effective_verdict": effective_verdict,
+        "flags": flags,
+        "reasons": reasons,
+    }
+
+
+def _response_excerpt(result: Any, max_chars: int = 800) -> str:
+    """提取单步响应体截断摘要（兼容 StepResult / ResultRecord）。"""
+    resp = getattr(result, "response", None)
+    if resp is not None:
+        text = getattr(resp, "text", None)
+        if isinstance(text, str):
+            return text[:max_chars]
+    body = getattr(result, "response_body", None) or getattr(result, "body", None)
+    return str(body)[:max_chars] if body else ""
+
+
+def _step_summary(result: Any, index: int) -> Dict[str, Any]:
+    """构建相邻步骤的轻量摘要（同快照上下文）。"""
+    req = getattr(result, "request_detail", None)
+    if not isinstance(req, dict):
+        req = getattr(result, "request", None) or {}
+    return {
+        "index": index,
+        "name": str(getattr(result, "name", "") or f"step-{index}"),
+        "status": str(getattr(result, "status", "executed") or "executed"),
+        "verdict": _verdict_of(result),
+        "status_code": getattr(result, "status_code", None),
+        "request": req if isinstance(req, dict) else {},
+        "started_at": str(getattr(result, "started_at", "") or ""),
+        "ended_at": str(getattr(result, "ended_at", "") or ""),
+    }
+
+
+def build_failure_bundle(
+    results: List[Any],
+    *,
+    failure_index: int,
+    snapshot_id: str,
+    execution_id: str = "",
+    environment: str = "",
+    evidence: Optional[Dict[str, str]] = None,
+) -> Dict[str, Any]:
+    """构建绑定单一 ``snapshot_id`` 的自包含失败包（Snapshot-Locked Failure Bundle）。
+
+    打包失败步、相邻前后步、请求/响应摘要、失败断言与证据指针；禁止跨次运行拼装。
+    """
+    if not str(snapshot_id or "").strip():
+        raise ValueError("snapshot_id must be a non-empty string")
+    if failure_index < 0 or failure_index >= len(results):
+        raise IndexError(f"failure_index {failure_index} out of range (len={len(results)})")
+
+    step = results[failure_index]
+    assertions = list(getattr(step, "assertions", None) or [])
+    failed_assertions = [a for a in assertions if not bool(a.get("passed"))]
+    error_obj = getattr(step, "error", None)
+    error_text = (
+        str(error_obj)
+        if error_obj is not None
+        else str(getattr(step, "failure_msg", "") or "")
+    )
+    req = getattr(step, "request_detail", None)
+    if not isinstance(req, dict):
+        req = getattr(step, "request", None) or {}
+
+    return {
+        "bundle_schema": "failure-bundle/1",
+        "snapshot_id": snapshot_id,
+        "execution_id": execution_id or snapshot_id,
+        "environment": environment,
+        "created_at": _iso_now(),
+        "failing_step": {
+            "index": failure_index,
+            "name": str(getattr(step, "name", "") or f"step-{failure_index}"),
+            "status": str(getattr(step, "status", "executed") or "executed"),
+            "verdict": _verdict_of(step),
+            "error": error_text,
+            "reason": str(getattr(step, "reason", "") or ""),
+            "status_code": getattr(step, "status_code", None),
+            "request": req if isinstance(req, dict) else {},
+            "response_excerpt": _response_excerpt(step),
+            "assertions": assertions,
+            "failed_assertions": failed_assertions,
+            "started_at": str(getattr(step, "started_at", "") or ""),
+            "ended_at": str(getattr(step, "ended_at", "") or ""),
+            "case_source": str(getattr(step, "source_path", "") or ""),
+        },
+        "adjacent_steps": {
+            "previous": _step_summary(results[failure_index - 1], failure_index - 1)
+            if failure_index > 0
+            else None,
+            "next": _step_summary(results[failure_index + 1], failure_index + 1)
+            if failure_index + 1 < len(results)
+            else None,
+        },
+        "evidence": dict(evidence or {}),
+    }
+
+
+def verify_bundle_snapshot(bundle: Dict[str, Any], expected_snapshot_id: str) -> None:
+    """强校验失败包归属的 ``snapshot_id``，不一致立即抛 :class:`SnapshotMismatchError`。"""
+    actual = str(bundle.get("snapshot_id") or "")
+    if not actual or actual != expected_snapshot_id:
+        raise SnapshotMismatchError(
+            f"snapshot mismatch: bundle has {actual!r}, expected {expected_snapshot_id!r}"
+        )
+
+
+def merge_bundle_evidence(
+    bundle: Dict[str, Any],
+    extra_evidence: Dict[str, str],
+    *,
+    source_snapshot_id: str,
+) -> Dict[str, Any]:
+    """向失败包追加证据指针，强制校验来源快照一致，拒绝跨运行拼接。"""
+    expected = str(bundle.get("snapshot_id") or "")
+    if not expected or source_snapshot_id != expected:
+        raise SnapshotMismatchError(
+            f"refuse cross-snapshot evidence merge: source={source_snapshot_id!r}, "
+            f"bundle={expected!r}"
+        )
+    merged = dict(bundle)
+    ev = dict(bundle.get("evidence") or {})
+    ev.update(extra_evidence)
+    merged["evidence"] = ev
+    return merged
+
+
+def write_failure_bundles(
+    results: List[Any],
+    *,
+    output_dir: str | Path,
+    snapshot_id: str,
+    execution_id: str = "",
+    environment: str = "",
+    evidence: Optional[Dict[str, str]] = None,
+) -> List[str]:
+    """为本次运行中所有失败步骤落盘快照锁定失败包 JSON，返回可读回文件路径列表。"""
+    out_dir = Path(output_dir)
+    written: List[str] = []
+    for idx, r in enumerate(results):
+        if _verdict_of(r) not in {_VERDICT_FAIL, _VERDICT_ERROR}:
+            continue
+        out_dir.mkdir(parents=True, exist_ok=True)
+        bundle = build_failure_bundle(
+            results,
+            failure_index=idx,
+            snapshot_id=snapshot_id,
+            execution_id=execution_id,
+            environment=environment,
+            evidence=evidence,
+        )
+        raw_name = str(getattr(r, "name", "") or f"step-{idx}")
+        safe_name = re.sub(r"[^a-zA-Z0-9._-]+", "_", raw_name).strip("_") or f"step-{idx}"
+        path = out_dir / f"failure_bundle_{idx}_{safe_name}.json"
+        path.write_text(json.dumps(bundle, ensure_ascii=False, indent=2), encoding="utf-8")
+        written.append(str(path))
+    return written
 
 
 def _earliest_start(results: List[Any]) -> str:

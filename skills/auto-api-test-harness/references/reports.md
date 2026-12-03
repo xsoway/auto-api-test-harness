@@ -44,22 +44,20 @@ pytest 侧：`--ah-report-dir` 或 `AH_REPORT_DIR` 控制输出目录；报告�
 writer = ReportWriter(report_dir=...)   # 默认 settings.report_dir
 ```
 
-HTML 单文件报告（参考 LLM-wiki agent-trace 报告的绿色渐变设计风格）：
+HTML 单文件报告（Paper & Anchor 暖纸风格 API 接口自动化测试报告，实现于 `src/ah/reporting/html_v2.py`）：
 
 ```python
 path = writer.write_html(results)                 # 同 write 的结果数据 → report.html
 ```
 
-- `build_html_report(results, report_dir=...)` 在报告目录写**自包含** `report.html`（head 无外部 `<link>`/`<script>`，完全内联、可离线浏览），返回路径。
-- 结构：hero 渐变头部（Test Report + 通过率徽标 + HTML/Markdown/JSON 下载按钮）、sticky 侧边栏（运行信息 metrics + 侧导航）、结果总览表、逐用例 `<details>` 卡片（请求 / 响应 / 自愈三列）、可选「预测分析」表。
-- **失败治理 hint-bar**：当本次有 `product_defect` 被 block（`gov_stats.blocked`）或
-  observe 无侵入恢复（`gov_stats.observe_recovered`）时，失败分支下方渲染
-  「失败治理」提示条，含 block 终止数（等人工、不盲自愈）与 observe 恢复数
-  （只重跑原步骤、不回写脚本）。能力矩阵在 md + json 的 `capabilities.total` 现为
-  **28** 项（id 24-28 = governor / cluster / observe / knowledge / 调度簇群隔离）。
-- 绿色主题：`--forest/--emerald/--jade/--mint`；徽标 pill：`badge pass/fail/skip`；失败/响应/自愈文本经 Jinja `| e` 转义防注入。
-- 下载按钮读取内嵌 `#json-data`（application/json）与 `#md-data`（hidden `<pre>`，浏览器解码实体后 `.textContent` 即原始 markdown）；JSON 中 `<` 转义为 `\u003c` 防破坏 script 闭合。
-- 「自愈」文字（侧导航 / 卡片列 / 详情折叠名）仅在存在自愈或请求/响应详情时渲染——纯 `ResultRecord(name, result)` 且无 request/response/heal 的占位记录不出现「自愈」字样。
+- `build_html_report(results, report_dir=...)` 在报告目录写**自包含** `report.html`（`<head>` 无外部 `<link>`/`<script>`，完全内联、可离线浏览），返回路径。
+- 布局结构：
+  1. **顶部汇总条**：标题 + Base URL + Snapshot ID + `打印 PDF / 导出 CSV / Markdown / JSON` 按钮 + 4 列核心指标（通过率、响应断言、P95 耗时、Flaky）+ 通过/失败进度条。
+  2. **接口用例明细表**：按 `状态 | HTTP 方法徽章（GET/POST/PUT/DELETE）+ 接口路径 | 用例名 | HTTP 状态码 | 断言数 | 耗时` 排列，支持搜索与状态过滤；点击展开 **Request & Response** 与 **Assertions & Diagnostics** 两栏抽屉（失败项默认展开，自愈以 `<span class="lbl">触发条件/原因/修复方案</span>` 结构化呈现）。
+  3. **性能与运行分析**：紧凑横向延迟分布内联 SVG 图（`max-width: 440px`）、趋势图（`max-height: 110px`）、运行分析、自主演进与 LLM 成本（有数据才渲染预测分析与 Laya 决策层）。
+  4. **测试设计 & AgentLoop 运行状态**：HTTP 方法分布、执行口径、Tier 0/1/2 分层门禁表、演进/自愈/RCA/失败治理计数、护栏状态及 `report_dir/llm_detail.jsonl` 最近 AgentLoop 日志。
+  5. **Agent 监控 / 调度日志**：暖纸色垂直时间轴（驱动 `window.__FLOWS__` 与 `window.__TRACES__`，一键复制 Trace JSON），文末折叠 28 项框架能力矩阵。
+- 安全与转义：所有失败/响应/自愈文本经 Jinja `| e` 转义；内嵌 `#ah-report-json` 对 `<`/`>` 转义为 `\u003c`/`\u003e`，`#ah-report-md` 放在 `<textarea hidden>` 中经 `| e` 转义，防 XSS/标签破坏。
 
 
 ## AgentReport（洞察分析）

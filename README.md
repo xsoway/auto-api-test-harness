@@ -203,7 +203,7 @@ LLMOFF=1 AH_LOCAL_OBS=0 uv run --locked ah debug demo health-check --stub
 LLMOFF=1 AH_LOCAL_OBS=0 AH_TRACE_ENABLED=0 uv run --locked pytest -q -p no:cacheprovider tests projects/demo
 ```
 
-Expect **698 passed** (current version).
+Expect **723 passed** (current version: 719 in `tests/` + 4 in `projects/demo`).
 
 ### Build release artifacts
 
@@ -301,13 +301,22 @@ ah scaffold --gen-entry
 
 Rule-first with optional model fallback, dispatching natural language to data generation, diagnosis, self-healing, reporting, prediction, coverage, single-interface or scenario execution. Missing dependencies yield an inspectable skip result.
 
+### OpenAI Agents SDK AgentLoop & Mechanical Gates
+
+Built on `openai-agents` (`CoordinatorAgent` / `RCAAgent` / `HealAgent` / `AuthorAgent`) with `react` (multi-turn tool loop) and `pipeline` (zero-tool single-shot) dual modes, tiered `@function_tool` permissions, Input/Output Guardrails (secret blocking, assertion-preservation, anti-hallucination), snapshot-locked failure bundles, pytest `--strict-review` mechanical quality gates, HAR tri-state correlation gating, 2×2 API version compatibility matrix, single-variable fault injection, and a fault-injected agent eval harness (see [architecture design](docs/designs/openai-agents-harness-loop.md)).
+
+```bash
+LLMOFF=1 AH_LOCAL_OBS=0 uv run --locked ah agent rca demo --snapshot snap-1 --json
+LLMOFF=1 AH_LOCAL_OBS=0 uv run --locked ah agent heal demo users_single --json
+```
+
 ### Optional Laya decision gate
 
 Provides routing signals for intent, data, assertion, failure classification, quality gating and stop decisions. Off by default; requires a separately configured Laya backend.
 
 ### HTML report capability matrix
 
-Shows the usage state and evidence of 28 capabilities from the current run's signals, aggregating evolution quality, model usage, interface health, trends and risk.
+Self-contained **Paper & Anchor warm-paper API test report** (`src/ah/reporting/html_v2.py`, zero external CDN, PDF/CSV/MD/JSON export): features 4 headline summary stats, an HTTP-method-badged API cases table with expandable Request/Response/Assertions drawers, a compact horizontal latency SVG chart, Test Design, AgentLoop Run Status, vertical-timeline Agent Monitor & Trace Logs, and a collapsed 28-capability appendix.
 
 ## Configuration
 
@@ -367,6 +376,7 @@ LLMOFF=1 uv run --locked pytest -q projects/example_api
 - [x] Change-driven & long-running regression
 - [x] Process observability (SQLite / dashboard / telemetry)
 - [x] Property exploration, scaffolding, multi-agent routing
+- [x] OpenAI Agents SDK AgentLoop, mechanical quality gates, 2×2 compat matrix, fault injection & eval harness
 - [ ] Laya decision gate activated end-to-end by default
 - [ ] More third-party report / trace backends
 

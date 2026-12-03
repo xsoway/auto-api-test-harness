@@ -170,11 +170,11 @@
       <p class="sub" data-en="Python + pytest + YAML. HTTP, variables and business assertions are executed by the harness; models participate in planning, candidate generation, semantic diagnosis or report analysis. Pure regression runs offline with LLMOFF=1."
           data-zh="使用 Python、pytest 和 YAML，把接口契约与变更转成可执行用例，再把回归失败转成诊断证据、复现草稿和待验证的补测候选。HTTP、变量传递和业务断言由 Harness 执行；模型可参与规划、候选生成、语义诊断或报告分析。普通回归在 LLMOFF=1 下离线运行。">使用 Python、pytest 和 YAML，把接口契约与变更转成可执行用例，再把回归失败转成诊断证据、复现草稿和待验证的补测候选。HTTP、变量传递和业务断言由 Harness 执行；模型可参与规划、候选生成、语义诊断或报告分析。普通回归在 LLMOFF=1 下离线运行。</p>
       <div class="hero-btns">
-        <a class="btn primary" href="https://github.com/xsoway" data-en="View on GitHub" data-zh="查看 GitHub 仓库">查看 GitHub 仓库</a>
+        <a class="btn primary" href="https://github.com/xsoway/auto-api-test-harness" data-en="View on GitHub" data-zh="查看 GitHub 仓库">查看 GitHub 仓库</a>
         <a class="btn ghost" href="./README.md" data-en="README" data-zh="README">README</a>
       </div>
       <div class="metrics">
-        <div class="metric"><div class="num">698</div><div class="lbl" data-en="tests passing" data-zh="测试通过">测试通过</div></div>
+        <div class="metric"><div class="num">723</div><div class="lbl" data-en="tests passing" data-zh="测试通过">测试通过</div></div>
         <div class="metric"><div class="num">28</div><div class="lbl" data-en="capabilities reported" data-zh="上报能力项">上报能力项</div></div>
         <div class="metric"><div class="num">ah</div><div class="lbl" data-en="CLI prefix" data-zh="CLI 前缀">CLI 前缀</div></div>
       </div>
@@ -246,9 +246,18 @@
       <div class="card"><h4><code>ah scenario</code></h4>
         <p data-en="Cross-interface dependency discovery from OpenAPI/HAR, compiled into executable scenarios."
            data-zh="从 OpenAPI/HAR 提取跨接口依赖，编译为可执行场景。">从 OpenAPI/HAR 提取跨接口依赖，编译为可执行场景。</p></div>
+      <div class="card"><h4><code>ah agent</code></h4>
+        <p data-en="OpenAI Agents SDK AgentLoop (RCA / Heal / Author / Coordinator) with react &amp; pipeline dual modes and strict Guardrails."
+           data-zh="基于 OpenAI Agents SDK 的多 Agent 循环（RCA / 自愈 / 补测 / 协调），支持 react/pipeline 双模式与硬性 Guardrails。">基于 OpenAI Agents SDK 的多 Agent 循环（RCA / 自愈 / 补测 / 协调），支持 react/pipeline 双模式与硬性 Guardrails。</p></div>
+      <div class="card"><h4><code>--strict-review</code></h4>
+        <p data-en="Three-field verification receipts, snapshot-locked failure bundles, and pytest mechanical gates against zero-assertion green shells."
+           data-zh="三字段验真回执、快照锁定失败包与 Pytest 机械质量门禁，彻底拦截零断言假通过。">三字段验真回执、快照锁定失败包与 Pytest 机械质量门禁，彻底拦截零断言假通过。</p></div>
+      <div class="card"><h4><code>Contract &amp; Fault</code></h4>
+        <p data-en="2×2 API version compatibility matrix (UNASSESSED guard), HAR tri-state correlation gate, single-variable fault injection &amp; eval harness."
+           data-zh="2×2 API 版本兼容矩阵、HAR 三态关联门禁、单变量故障注入与独立故障注入评测集。">2×2 API 版本兼容矩阵、HAR 三态关联门禁、单变量故障注入与独立故障注入评测集。</p></div>
       <div class="card"><h4><code>ah observe</code></h4>
-        <p data-en="SQLite tracing, LLM usage stats and a local dashboard for full process observability."
-           data-zh="SQLite 追踪、LLM 用量统计与本地看板，全程可观测。">SQLite 追踪、LLM 用量统计与本地看板，全程可观测。</p></div>
+        <p data-en="Paper &amp; Anchor self-contained HTML API report, SQLite tracing, LLM usage stats and local dashboard."
+           data-zh="Paper &amp; Anchor 自包含暖纸 API 测试报告、SQLite 追踪、LLM 用量统计与本地看板。">Paper &amp; Anchor 自包含暖纸 API 测试报告、SQLite 追踪、LLM 用量统计与本地看板。</p></div>
     </div>
   </section>
 
@@ -257,6 +266,7 @@
     <div class="try-chips">
       <button class="chip" data-cmd="install" data-en="Install" data-zh="安装">安装</button>
       <button class="chip" data-cmd="demo" data-en="Run demo" data-zh="跑示例">跑示例</button>
+      <button class="chip" data-cmd="agent" data-en="Agent RCA" data-zh="Agent 诊断">Agent 诊断</button>
       <button class="chip" data-cmd="tests" data-en="Framework tests" data-zh="框架测试">框架测试</button>
       <button class="chip" data-cmd="scaffold" data-en="Scaffold project" data-zh="生成项目">生成项目</button>
       <button class="chip" data-cmd="build" data-en="uv build" data-zh="构建产物">构建产物</button>
@@ -279,6 +289,7 @@
         <div><span class="dir" data-folder="src">src/ah/</span>
           <div class="hidden" data-wrap="src">
             <div class="file">cli.py</div>
+            <div class="dir" data-folder="agent-c">agent_loop/</div>
             <div class="dir" data-folder="core-c">core/</div>
             <div class="dir" data-folder="harness-c">harness/</div>
             <div class="dir" data-folder="evol-c">evolution.py</div>
@@ -373,9 +384,10 @@
 
   // --- typewriter terminal ---
   var termLines = {
-    install:['$ uv sync --locked --extra all','✓ 698 tests referenced · env ready'],
-    demo:['$ LLMOFF=1 uv run --locked pytest -q projects/demo','✓ 4 passed (report.html generated)'],
-    tests:['$ LLMOFF=1 uv run --locked pytest -q tests projects/demo','✓ 698 passed'],
+    install:['$ uv sync --locked --extra all','✓ 723 tests referenced · env ready'],
+    demo:['$ LLMOFF=1 uv run --locked pytest -q projects/demo','✓ 4 passed (Paper & Anchor report.html generated)'],
+    agent:['$ LLMOFF=1 uv run --locked ah agent rca demo --snapshot snap-1 --json','✓ status=completed · agent=RCAAgent · mode=react'],
+    tests:['$ LLMOFF=1 uv run --locked pytest -q tests projects/demo','✓ 723 passed (0 failed)'],
     scaffold:['$ LLMOFF=1 uv run --locked ah scaffold example-api \\','  --api http://127.0.0.1:8000/health','✓ projects/example_api created'],
     build:['$ uv build','✓ dist/auto_api_test_harness-0.1.0.tar.gz','✓ dist/...-py3-none-any.whl']
   };

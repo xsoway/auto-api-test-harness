@@ -43,6 +43,7 @@ _MODULES: list[tuple[str, Callable[[Any], None]]] = [
     ("ah.coverage.cli", lambda sp: _import("ah.coverage.cli").register(sp)),
     ("ah.skill.cli", lambda sp: _import("ah.skill.cli").register(sp)),
     ("ah.observe.cli", lambda sp: _import("ah.observe.cli").register(sp)),
+    ("ah.agent_loop.cli", lambda sp: _import("ah.agent_loop.cli").register(sp)),
 ]
 
 

@@ -206,7 +206,7 @@ LLMOFF=1 AH_LOCAL_OBS=0 uv run --locked ah debug demo health-check --stub
 LLMOFF=1 AH_LOCAL_OBS=0 AH_TRACE_ENABLED=0 uv run --locked pytest -q -p no:cacheprovider tests projects/demo
 ```
 
-预期 **698 passed**（当前版本）。
+预期 **723 passed**（当前版本：`tests/` 719 + `projects/demo` 4）。
 
 ### 构建发布产物
 
@@ -304,13 +304,22 @@ ah scaffold --gen-entry
 
 规则优先、可选模型兜底，把自然语言分发到数据生成、诊断、自愈、报告、预测、扩展助手、单接口或场景执行。缺依赖时返回可检查的跳过结果。
 
+### OpenAI Agents SDK · AgentLoop 与机械门禁
+
+基于 `openai-agents` 的多 Agent 循环（`CoordinatorAgent` / `RCAAgent` / `HealAgent` / `AuthorAgent`），支持 `react`（多轮工具查证）与 `pipeline`（0 工具单次）双模式，配套三层权限工具网关、Input/Output Guardrails（密钥拦截、禁删业务断言、反幻觉路径校验）、快照锁定失败包、Pytest `--strict-review` 机械门禁、HAR 三态关联门禁、2×2 API 版本兼容矩阵、单变量故障注入与独立故障注入评测集（见 [架构设计文档](docs/designs/openai-agents-harness-loop.md)）。
+
+```bash
+LLMOFF=1 AH_LOCAL_OBS=0 uv run --locked ah agent rca demo --snapshot snap-1 --json
+LLMOFF=1 AH_LOCAL_OBS=0 uv run --locked ah agent heal demo users_single --json
+```
+
 ### 可选 Laya 决策前置层
 
 为意图、数据、断言、失败分类、质量门控和停止判断等环节提供分流信号。默认关闭，接入需单独配置 Laya 后端。
 
 ### HTML 报告能力矩阵
 
-按本次运行信号展示 28 项能力的使用状态和证据，汇总演进质量、模型用量、接口健康、趋势与风险。
+单文件自包含 **Paper & Anchor 暖纸风格 API 测试报告**（`src/ah/reporting/html_v2.py`，零外链，支持 PDF/CSV/MD/JSON 导出）：涵盖 4 项核心汇总指标、带 HTTP 方法徽章与可展开请求/响应/断言抽屉的接口用例表、紧凑横向延迟分布图、测试设计、AgentLoop 运行状态、Agent 监控垂直时间轴调度日志，以及默认折叠的 28 项框架能力矩阵。
 
 ## 配置
 
@@ -370,6 +379,7 @@ LLMOFF=1 uv run --locked pytest -q projects/example_api
 - [x] 变更驱动与长期回归
 - [x] 过程可观测（SQLite / 看板 / telemetry）
 - [x] 属性探索、脚手架、多 Agent 调度
+- [x] OpenAI Agents SDK AgentLoop、机械质量门禁、2×2 兼容矩阵、单变量故障注入与故障注入评测集
 - [ ] Laya 决策前置层端到端激活默认化
 - [ ] 更多第三方报告/追踪后端集成
 

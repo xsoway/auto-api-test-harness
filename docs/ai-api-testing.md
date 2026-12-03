@@ -54,6 +54,7 @@
 | 目的 | 命令示例 |
 |---|---|
 | 离线项目验收 | `LLMOFF=1 AH_RUN_LIVE=0 uv run --locked pytest -q projects/example_api` |
+| 机械门禁验收（防绿壳用例） | `LLMOFF=1 AH_RUN_LIVE=0 uv run --locked pytest -q projects/example_api --strict-review --strict-review-fail-on-skip` |
 | 查看 pytest 可收集的节点 | `LLMOFF=1 AH_RUN_LIVE=0 uv run --locked pytest --collect-only -q projects/example_api` |
 | 单接口桩调试 | `LLMOFF=1 uv run --locked ah debug example_api health-check --stub` |
 | 批跑接线验收 | `LLMOFF=1 uv run --locked ah scheduled-run example_api --suite regression --stub` |
@@ -72,4 +73,4 @@
 1. 先保留本次报告和首个失败步骤。按连接或认证、缺失变量或数据、断言不符和偶发问题定位。场景后续步骤被阻塞时，记录依赖失败原因。
 2. 用已有证据区分脚本问题和服务行为。对可修复的脚本问题，最小修改后先离线复跑受影响步骤和场景。写入类请求的实连复跑须考虑首轮是否已产生状态变化。
 3. 根据失败模式、接口契约变化和覆盖缺口提出补测候选，说明候选的预期、修复依据和覆盖目标。需要框架模型时有意启用并确认输入材料可发送给该模型。`ah add-case` 会写项目 `data/`，`ah evolve` 可能产生候选和审计产物，先在临时项目评估，再审查并采纳验证过的用例。
-4. 交付时列出本次验证结果、仍失败或阻塞的步骤及已采纳的用例。查看 [失败诊断](../skills/auto-api-test-harness/workflows/diagnose.md) 和 [Agent Loop 实操](operation.md#agent-loop-实操) 获取进一步操作。
+4. 交付时列出本次验证结果、仍失败或阻塞的步骤及已采纳的用例。可使用 `ah agent rca <project> --json` 做证据索引式根因排查，或用 `ah agent heal <project> <case> --json` 在 `drafts/` 下生成待人工审批的修复草案（严禁弱化原有业务断言）。查看 [失败诊断](../skills/auto-api-test-harness/workflows/diagnose.md) 和 [Agent Loop 实操](operation.md#agent-loop-实操) 获取进一步操作。

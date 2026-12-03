@@ -247,3 +247,225 @@ def case_from_intent(
     if "status_code" not in gen.assert_:
         gen.assert_["status_code"] = 200
     return gen
+
+
+# ───────────────────────── 契约 Diff 分级 & 2×2 兼容矩阵（阶段 3） ─────────────────────────
+
+_HTTP_METHODS = {"get", "post", "put", "patch", "delete", "head", "options"}
+
+
+def _extract_2xx_schema(op: dict[str, Any]) -> dict[str, Any]:
+    responses = op.get("responses") or {}
+    for code in ("200", "201", "202", "204"):
+        resp = responses.get(code)
+        if not isinstance(resp, dict):
+            continue
+        content = resp.get("content") or {}
+        app_json = content.get("application/json") or {}
+        schema = app_json.get("schema")
+        if isinstance(schema, dict):
+            return schema
+    return {}
+
+
+def _extract_req_schema(op: dict[str, Any]) -> dict[str, Any]:
+    rb = op.get("requestBody") or {}
+    content = rb.get("content") or {}
+    app_json = content.get("application/json") or {}
+    schema = app_json.get("schema")
+    return schema if isinstance(schema, dict) else {}
+
+
+def diff_openapi_specs(
+    old_spec: dict[str, Any],
+    new_spec: dict[str, Any],
+) -> dict[str, Any]:
+    """对新旧 OpenAPI 契约做分级变更检查（Breaking / Warning / Info）。
+
+    仅 ``Breaking`` 触发 ``ci_blocked=True``，产出带 ``AVC-##`` 编号的结构化发现。
+    """
+    findings: list[dict[str, Any]] = []
+
+    def add(code: str, severity: str, endpoint: str, detail: str, direction: str) -> None:
+        findings.append(
+            {
+                "id": code,
+                "severity": severity,
+                "endpoint": endpoint,
+                "detail": detail,
+                "direction": direction,
+            }
+        )
+
+    old_paths = old_spec.get("paths") or {}
+    new_paths = new_spec.get("paths") or {}
+
+    for path, old_item in sorted(old_paths.items()):
+        if not isinstance(old_item, dict):
+            continue
+        new_item = new_paths.get(path)
+        for method, old_op in sorted(old_item.items()):
+            m = method.lower()
+            if m not in _HTTP_METHODS or not isinstance(old_op, dict):
+                continue
+            ep = f"{m.upper()} {path}"
+            if not isinstance(new_item, dict) or m not in {k.lower() for k in new_item}:
+                add("AVC-01", "Breaking", ep, "接口已删除或方法不再支持", "Old×New")
+                continue
+
+            new_op = next(
+                (v for k, v in new_item.items() if k.lower() == m and isinstance(v, dict)),
+                {},
+            )
+            if new_op.get("deprecated") and not old_op.get("deprecated"):
+                add("AVC-07", "Warning", ep, "接口标记为 deprecated，需规划迁移窗口", "Old×New")
+
+            # 请求体新增必填字段 → 老客户端调新服务端失败（Breaking）
+            old_req = _extract_req_schema(old_op)
+            new_req = _extract_req_schema(new_op)
+            old_req_required = set(old_req.get("required") or [])
+            new_req_required = set(new_req.get("required") or [])
+            for req_field in sorted(new_req_required - old_req_required):
+                add(
+                    "AVC-02",
+                    "Breaking",
+                    ep,
+                    f"请求体新增必填字段 {req_field!r}，老客户端将调用失败",
+                    "Old×New",
+                )
+
+            # 响应体删除字段 / 变更类型 / 枚举变更
+            old_resp = _extract_2xx_schema(old_op)
+            new_resp = _extract_2xx_schema(new_op)
+            old_props = old_resp.get("properties") or {}
+            new_props = new_resp.get("properties") or {}
+            for prop, old_p in sorted(old_props.items()):
+                if prop not in new_props:
+                    add(
+                        "AVC-03",
+                        "Breaking",
+                        ep,
+                        f"响应体移除字段 {prop!r}",
+                        "Old×New",
+                    )
+                    continue
+                new_p = new_props[prop] or {}
+                if old_p.get("type") and new_p.get("type") and old_p["type"] != new_p["type"]:
+                    add(
+                        "AVC-04",
+                        "Breaking",
+                        ep,
+                        f"响应字段 {prop!r} 类型由 {old_p['type']} 变为 {new_p['type']}",
+                        "Old×New",
+                    )
+                old_enum = set(old_p.get("enum") or [])
+                new_enum = set(new_p.get("enum") or [])
+                if old_enum and new_enum:
+                    removed_vals = sorted(old_enum - new_enum)
+                    added_vals = sorted(new_enum - old_enum)
+                    if removed_vals:
+                        add(
+                            "AVC-05",
+                            "Breaking",
+                            ep,
+                            f"字段 {prop!r} 枚举收窄，移除了 {removed_vals}",
+                            "Old×New",
+                        )
+                    if added_vals:
+                        add(
+                            "AVC-06",
+                            "Warning",
+                            ep,
+                            f"字段 {prop!r} 新增枚举值 {added_vals}，需核验老客户端容错",
+                            "Old×New",
+                        )
+
+            for prop in sorted(set(new_props) - set(old_props)):
+                add("AVC-08", "Info", ep, f"响应体新增字段 {prop!r}", "New×Old")
+
+    for path, new_item in sorted(new_paths.items()):
+        if not isinstance(new_item, dict):
+            continue
+        old_item = old_paths.get(path) or {}
+        for method in sorted(new_item):
+            m = method.lower()
+            if m in _HTTP_METHODS and m not in {k.lower() for k in old_item}:
+                add("AVC-08", "Info", f"{m.upper()} {path}", "新增接口路径", "New×Old")
+
+    counts = {
+        "Breaking": sum(1 for f in findings if f["severity"] == "Breaking"),
+        "Warning": sum(1 for f in findings if f["severity"] == "Warning"),
+        "Info": sum(1 for f in findings if f["severity"] == "Info"),
+    }
+    return {
+        "findings": findings,
+        "counts": counts,
+        "ci_blocked": counts["Breaking"] > 0,
+    }
+
+
+def build_version_compat_matrix(
+    old_spec: dict[str, Any],
+    new_spec: dict[str, Any],
+    *,
+    observed_cells: Optional[dict[str, str]] = None,
+    support_policy: Optional[dict[str, str]] = None,
+) -> dict[str, Any]:
+    """构建 2×2 客户端/服务端版本兼容性矩阵。
+
+    铁律：缺少真实样本（``observed_cells``）或显式兼容策略（``support_policy``）的
+    跨版本单元格（``Old×New`` / ``New×Old``），若未检出明确 Breaking 缺陷，
+    **必须标为 ``UNASSESSED``，严禁默认假定兼容**。
+    """
+    diff = diff_openapi_specs(old_spec, new_spec)
+    obs = dict(observed_cells or {})
+    pol = dict(support_policy or {})
+
+    breaking_old_new = [
+        f["id"]
+        for f in diff["findings"]
+        if f["severity"] == "Breaking" and f["direction"] == "Old×New"
+    ]
+    breaking_new_old = [
+        f["id"]
+        for f in diff["findings"]
+        if f["severity"] == "Breaking" and f["direction"] == "New×Old"
+    ]
+
+    def _resolve_cross(cell: str, breaking_ids: list[str]) -> dict[str, Any]:
+        if breaking_ids:
+            return {
+                "status": "INCOMPATIBLE",
+                "evidence": breaking_ids,
+                "reason": "检测到破坏性契约变更",
+            }
+        if cell in obs:
+            return {"status": obs[cell], "evidence": ["observed_sample"], "reason": "实测样本验证"}
+        if cell in pol:
+            return {"status": pol[cell], "evidence": ["support_policy"], "reason": "兼容策略声明"}
+        return {
+            "status": "UNASSESSED",
+            "evidence": [],
+            "reason": "缺少跨版本真实客户端样本或兼容策略，禁止默认假定兼容",
+        }
+
+    matrix = {
+        "Old×Old": {
+            "status": obs.get("Old×Old", "PASS" if old_spec.get("paths") else "UNASSESSED"),
+            "evidence": ["baseline_spec"],
+            "reason": "基线版本",
+        },
+        "Old×New": _resolve_cross("Old×New", breaking_old_new),
+        "New×Old": _resolve_cross("New×Old", breaking_new_old),
+        "New×New": {
+            "status": obs.get("New×New", "PASS" if new_spec.get("paths") else "UNASSESSED"),
+            "evidence": ["target_spec"],
+            "reason": "目标版本",
+        },
+    }
+    return {
+        "matrix": matrix,
+        "diff": diff,
+        "has_unassessed": any(c["status"] == "UNASSESSED" for c in matrix.values()),
+        "ci_blocked": diff["ci_blocked"],
+    }

@@ -87,3 +87,58 @@ uv run --locked ah observe serve --db observe-demo.sqlite3 --host 127.0.0.1
 ```
 
 前端可在 `web/` 用 `npm ci` 和 `npm run build` 构建，随后通过 `--web web/dist` 指向构建目录。报告和观察数据可能包含输入和响应内容。模型配置及 Python 辅助接口见 [LLM 参考](../skills/auto-api-test-harness/references/llm.md)。
+
+## API 测试报告（Paper & Anchor HTML）
+
+每次运行在项目 `report/` 下自动产出 `report.html`、`report.md`、`report.json` 与 `run.log`（HTML 模板实现见 `src/ah/reporting/html_v2.py`，完全离线自包含、零外部 CDN）。HTML 报告聚焦 API 自动化测试核心视角，包含：
+
+1. **顶部汇总条**：4 项核心指标（通过率、响应断言数、P95 耗时、Flaky 数）、通过/失败进度条，以及 `打印 PDF / 导出 CSV / Markdown / JSON` 按钮。
+2. **接口用例明细表**：按 `状态 | HTTP 方法徽章（GET/POST/PUT/DELETE）+ 路径 | 用例名 | HTTP 状态码 | 断言数 | 耗时` 展示，支持关键词搜索与状态过滤；点击任意行展开 **Request & Response** 与 **Assertions & Diagnostics** 两栏抽屉（失败用例默认展开，自愈按触发条件/原因/修复方案展示）。
+3. **接口健康与运行分析**：紧凑横向延迟分布内联 SVG 图、P95/P99 耗时、趋势图（有历史时）、运行分析及 LLM 成本/演进摘要。
+4. **测试设计 & AgentLoop 运行状态**：展示目标环境、HTTP 方法分布、分层门禁（Tier 0/1/2）、演进闭环轮次、自愈/RCA 计数、护栏状态及 `report_dir/llm_detail.jsonl` 中的最近 AgentLoop 调用明细。
+5. **Agent 监控 / 调度日志**：暖纸色轻量垂直时间轴（`调度启动 → 执行请求 → 门禁判定 → 调度完成`），绑定 `snapshot_id` 并支持一键复制 Trace JSON；28 项框架能力默认折叠在文末附录。
+
+## OpenAI Agents SDK · AgentLoop 与 Harness 门禁
+
+完整架构见 [OpenAI Agents SDK + Harness + AgentLoop 设计文档](designs/openai-agents-harness-loop.md)。框架在确定性 Harness 之上提供基于 `openai-agents` 的多 Agent 循环（`src/ah/agent_loop/`），支持 `react`（多轮工具查证）与 `pipeline`（0 工具单次推理）双模式，并在 `LLMOFF=1` 下通过 `DeterministicMockModel` 零网络运行：
+
+```bash
+# 1) 证据索引式根因分析（RCA）
+LLMOFF=1 AH_LOCAL_OBS=0 uv run --locked ah agent rca demo --snapshot snap-demo-1 --mode react --json
+
+# 2) 带「禁删断言」护栏的自愈提案（仅写 drafts/，绝不直接覆写用例库）
+LLMOFF=1 AH_LOCAL_OBS=0 uv run --locked ah agent heal demo users_single --mode react --json
+
+# 3) CoordinatorAgent 通过原生 Handoffs 自主分派
+LLMOFF=1 AH_LOCAL_OBS=0 uv run --locked ah agent run demo "排查本次失败并定位根因" --json
+```
+
+### 机械质量门禁与快照失败包
+
+- **三字段回执假通过拦截**：`ah.core.receipt.validate_receipt(receipt, commit_at=...)` 自动检测零断言假通过（降级 `UNVERIFIED`）、陈旧结果（`ended_at < commit_at` → `STALE`）与失败缺证据（`NEEDS_HUMAN_REVIEW`）。
+- **快照锁定失败包**：`build_failure_bundle` / `write_failure_bundles` 将失败步、前后相邻步与证据锁定在单一 `snapshot_id` 下，`merge_bundle_evidence` 拒绝跨快照拼接。
+- **Pytest 收集期机械门禁（opt-in）**：在用例上标注 `@pytest.mark.review("assert-valid", "data-real", "attributable")`，CI 中开启硬门禁：
+
+```bash
+# 缺失 review 标签的用例自动 skip；加 --strict-review-fail-on-skip 在 CI 中以退出码 4 阻断
+LLMOFF=1 AH_LOCAL_OBS=0 uv run --locked pytest -q projects/demo --strict-review --strict-review-fail-on-skip
+```
+
+- **YAML 用例同口径核验**：`ah.quality.health.check_case_mechanical_gate(case)` 校验业务/响应体断言、数据来源与可归因命名。
+
+### 扩展验证能力（阶段 3）
+
+| 能力 | 入口模块 / API | 核心机制 |
+|---|---|---|
+| HAR 三态关联门禁 | `ah.scenario.capture.evaluate_correlation_links` | 过滤 `""`/`0`/`1`/`true`/`false` 噪声，支持语义同义词回退，按关联率输出 `green`（≥80%）/`amber`（50–80%）/`red`（<50% 阻断 CI） |
+| 契约 Diff 与 2×2 兼容矩阵 | `ah.predict.contract.diff_openapi_specs` / `build_version_compat_matrix` | `Breaking`/`Warning`/`Info` 分级；缺实测样本或兼容策略的跨版本格强制标 `UNASSESSED` |
+| 单变量故障注入 | `ah.harness.fault.FaultRule` / `FaultTransport` | 每次只变异一个条件（状态码/业务码/空列表/缺字段），GraphQL 强制声明 `operation_name`，支持 `verify_recovery()` 卸载恢复因果校验 |
+| 故障注入 Agent 评测集 | `ah.agent_loop.eval.run_fault_injected_eval_suite` | 独立 Evaluator 校验 7 类注入故障（零断言/陈旧回执/跨快照/密钥泄露/弱化断言/幻觉路径/绿壳用例）的检出率 |
+
+一键运行阶段 1/2/3 与故障注入评测回归：
+
+```bash
+LLMOFF=1 AH_LOCAL_OBS=0 AH_TRACE_ENABLED=0 uv run --locked pytest -q -p no:cacheprovider \
+  tests/test_stage1_harness_gates.py tests/test_stage2_agent_loop.py \
+  tests/test_stage3_extensions.py tests/evals/test_agent_eval_harness.py
+```

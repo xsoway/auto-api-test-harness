@@ -3299,7 +3299,27 @@ def build_html_report(
     analysis = reporter.summarize_records(results)
     # 预测分析走 LLM：风险模型 + 本次结果 → 专业级下一步建议；关闭 LLM 时确定性回退
     llm_advice = reporter.predict_advice(plan_dict, key_interfaces, results)
-    env = Template(_HTML_TEMPLATE).render(
+    from ah.reporting.html_v2 import HTML_REPORT_TEMPLATE_V2, build_v2_report_extras
+
+    v2_extras = build_v2_report_extras(
+        results,
+        render_results=render_results,
+        run_time=run_time,
+        target=_actual_targets(results),
+        passed=passed,
+        failed=failed,
+        total=total,
+        flaky_count=flaky_count,
+        assert_density=assert_density,
+        execution_counts=execution_counts,
+        interface_health=interface_health,
+        fail_buckets=fail_buckets,
+        llm_enabled=llm_on,
+        unverified_count=unverified_count,
+        capabilities=capabilities,
+        report_dir=out_dir,
+    )
+    env = Template(HTML_REPORT_TEMPLATE_V2).render(
         run_time=run_time,
         base_url=settings.base_url,
         target=_actual_targets(results),
@@ -3341,7 +3361,6 @@ def build_html_report(
         tel_insight=_tel,
         laya_insight=_laya_insight,
         tel_usage_rows=_tel_usage_rows,
-
         interface_health=interface_health,
         gov_stats=gov_stats,
         case_diffs=case_diffs,
@@ -3358,6 +3377,7 @@ def build_html_report(
         analysis_html=_md_to_html(analysis),
         llm_advice=llm_advice,
         llm_advice_html=_md_to_html(llm_advice if llm_advice else ""),
+        **v2_extras,
     )
     html_path = out_dir / f"{basename}.html"
     html_path.write_text(env, encoding="utf-8")

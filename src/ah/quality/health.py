@@ -318,3 +318,91 @@ def aggregate_health(items: Sequence[CaseHealth]) -> HealthReport:
         by_veto=by_veto,
         items=list(items),
     )
+
+
+# ───────────────────────── 三项机械验收门禁 ─────────────────────────
+
+#: 机械质量门禁三维度（与 Pytest ``@pytest.mark.review`` 同口径）。
+REVIEW_GATE_TAGS: tuple[str, ...] = ("assert-valid", "data-real", "attributable")
+
+_DATA_REAL_TAG_HINTS = {"data-real", "prod-sample", "rule-table", "synthetic"}
+
+
+@dataclass
+class MechanicalGateResult:
+    """YAML 用例的三项机械门禁核验结果。"""
+
+    passed: bool
+    checks: dict[str, bool] = field(default_factory=dict)
+    missing_tags: list[str] = field(default_factory=list)
+    reasons: list[str] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "passed": self.passed,
+            "checks": dict(self.checks),
+            "missing_tags": list(self.missing_tags),
+            "reasons": list(self.reasons),
+        }
+
+
+def check_case_mechanical_gate(
+    case: Any,
+    *,
+    required_tags: Optional[Sequence[str]] = None,
+) -> MechanicalGateResult:
+    """对单条 YAML 用例执行三项机械门禁（assert-valid / data-real / attributable）。
+
+    - ``assert-valid``：必须包含至少一条响应体/业务不变量断言（拒绝无断言或仅状态码绿壳）。
+    - ``data-real``：具备数据来源标识（``data_source`` / ``data:*`` 标签）或显式结构化输入。
+    - ``attributable``：用例命名具业务语义（非空且不等于裸路径）且具备明确断言/规则说明。
+    """
+    assert_ = getattr(case, "assert_", None) or {}
+    req = getattr(case, "request", None) or {}
+    name = str(getattr(case, "name", "") or "").strip()
+    path = str(req.get("path", "") or "").strip()
+    tags = {str(t).strip().lower() for t in (getattr(case, "tags", None) or []) if str(t).strip()}
+
+    assert_valid = _has_body_assert(assert_)
+    has_data_provenance = bool(getattr(case, "data_source", None)) or any(
+        t in _DATA_REAL_TAG_HINTS or t.startswith("data:") for t in tags
+    )
+    has_structured_input = bool(
+        req.get("params") or req.get("json") or req.get("data") or getattr(case, "vars_req", None)
+    )
+    data_real = has_data_provenance or has_structured_input
+
+    has_meaningful_name = bool(name) and name != path and len(name) >= 3
+    has_rule_context = bool(
+        getattr(case, "description", None)
+        or getattr(case, "rule", None)
+        or assert_.get("message")
+        or assert_.get("rule")
+        or list_asserts(case)
+    )
+    attributable = has_meaningful_name and has_rule_context
+
+    checks = {
+        "assert-valid": assert_valid,
+        "data-real": data_real,
+        "attributable": attributable,
+    }
+    wanted = tuple(required_tags) if required_tags else REVIEW_GATE_TAGS
+    missing: list[str] = []
+    reasons: list[str] = []
+    reason_map = {
+        "assert-valid": "缺少响应体/业务不变量断言（仅状态码或无断言属于绿壳风险）",
+        "data-real": "缺少数据来源标注（data_source / data:* 标签）或显式结构化输入依据",
+        "attributable": "用例名称缺少业务语义或缺少可归因断言/规则说明",
+    }
+    for tag in wanted:
+        if not checks.get(tag, False):
+            missing.append(tag)
+            reasons.append(reason_map.get(tag, f"未满足门禁维度 {tag}"))
+
+    return MechanicalGateResult(
+        passed=len(missing) == 0,
+        checks=checks,
+        missing_tags=missing,
+        reasons=reasons,
+    )
