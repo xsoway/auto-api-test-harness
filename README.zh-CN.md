@@ -206,7 +206,7 @@ LLMOFF=1 AH_LOCAL_OBS=0 uv run --locked ah debug demo health-check --stub
 LLMOFF=1 AH_LOCAL_OBS=0 AH_TRACE_ENABLED=0 uv run --locked pytest -q -p no:cacheprovider tests projects/demo
 ```
 
-预期 **723 passed**（当前版本：`tests/` 719 + `projects/demo` 4）。
+预期 **728 passed**（当前版本：`tests/` 724 + `projects/demo` 4）。
 
 ### 构建发布产物
 
@@ -311,6 +311,7 @@ ah scaffold --gen-entry
 ```bash
 LLMOFF=1 AH_LOCAL_OBS=0 uv run --locked ah agent rca demo --snapshot snap-1 --json
 LLMOFF=1 AH_LOCAL_OBS=0 uv run --locked ah agent heal demo users_single --json
+LLMOFF=1 AH_LOCAL_OBS=0 uv run --locked ah agent sandbox author demo "补充异常边界用例" --backend local --json
 ```
 
 ### 可选 Laya 决策前置层

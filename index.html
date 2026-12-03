@@ -174,7 +174,7 @@
         <a class="btn ghost" href="./README.md" data-en="README" data-zh="README">README</a>
       </div>
       <div class="metrics">
-        <div class="metric"><div class="num">723</div><div class="lbl" data-en="tests passing" data-zh="测试通过">测试通过</div></div>
+        <div class="metric"><div class="num">728</div><div class="lbl" data-en="tests passing" data-zh="测试通过">测试通过</div></div>
         <div class="metric"><div class="num">28</div><div class="lbl" data-en="capabilities reported" data-zh="上报能力项">上报能力项</div></div>
         <div class="metric"><div class="num">ah</div><div class="lbl" data-en="CLI prefix" data-zh="CLI 前缀">CLI 前缀</div></div>
       </div>
@@ -384,10 +384,10 @@
 
   // --- typewriter terminal ---
   var termLines = {
-    install:['$ uv sync --locked --extra all','✓ 723 tests referenced · env ready'],
+    install:['$ uv sync --locked --extra all','✓ 728 tests referenced · env ready'],
     demo:['$ LLMOFF=1 uv run --locked pytest -q projects/demo','✓ 4 passed (Paper & Anchor report.html generated)'],
-    agent:['$ LLMOFF=1 uv run --locked ah agent rca demo --snapshot snap-1 --json','✓ status=completed · agent=RCAAgent · mode=react'],
-    tests:['$ LLMOFF=1 uv run --locked pytest -q tests projects/demo','✓ 723 passed (0 failed)'],
+    agent:['$ LLMOFF=1 uv run --locked ah agent sandbox author demo "add case" --json','✓ status=completed · agent=SandboxAuthorAgent · backend=local'],
+    tests:['$ LLMOFF=1 uv run --locked pytest -q tests projects/demo','✓ 728 passed (0 failed)'],
     scaffold:['$ LLMOFF=1 uv run --locked ah scaffold example-api \\','  --api http://127.0.0.1:8000/health','✓ projects/example_api created'],
     build:['$ uv build','✓ dist/auto_api_test_harness-2.0.0.tar.gz','✓ dist/...-py3-none-any.whl']
   };

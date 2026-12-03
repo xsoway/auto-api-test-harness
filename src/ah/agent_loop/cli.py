@@ -93,11 +93,50 @@ def _add_common_flags(p: argparse.ArgumentParser) -> None:
     p.add_argument("--json", action="store_true", help="以 JSON 格式输出 AgentLoopResult。")
 
 
+def _cmd_sandbox_author(args: argparse.Namespace) -> int:
+    ctx = _build_context(args.project, snapshot_id=args.snapshot or "")
+    runner = AgentLoopRunner(default_max_turns=args.max_turns)
+    res = runner.run_sandbox_author(
+        ctx,
+        prompt=args.prompt,
+        backend=args.backend,
+        openapi_path=args.openapi or None,
+        enable_memory=not args.no_memory,
+        max_turns=args.max_turns,
+    )
+    return _emit(res, as_json=args.json)
+
+
+def _cmd_sandbox_heal(args: argparse.Namespace) -> int:
+    ctx = _build_context(args.project, snapshot_id=args.snapshot or "")
+    runner = AgentLoopRunner(default_max_turns=args.max_turns)
+    res = runner.run_sandbox_heal(
+        ctx,
+        case_name=args.case,
+        backend=args.backend,
+        failure_bundle_path=args.bundle or None,
+        enable_memory=not args.no_memory,
+        max_turns=args.max_turns,
+    )
+    return _emit(res, as_json=args.json)
+
+
+def _add_sandbox_flags(p: argparse.ArgumentParser) -> None:
+    p.add_argument(
+        "--backend",
+        choices=["local", "docker"],
+        default="local",
+        help="沙箱后端：local（UnixLocalSandboxClient）或 docker（DockerSandboxClient）。",
+    )
+    p.add_argument("--no-memory", action="store_true", help="关闭沙箱长期记忆 Memory。")
+    _add_common_flags(p)
+
+
 def register(subparsers: Any) -> None:
     """将 ``ah agent`` 子命令树挂载到统一 CLI。"""
     agent_p = subparsers.add_parser(
         "agent",
-        help="OpenAI Agents SDK AgentLoop 入口（rca / heal / run）。",
+        help="OpenAI Agents SDK AgentLoop 入口（rca / heal / run / sandbox）。",
     )
     sub = agent_p.add_subparsers(dest="agent_action", metavar="<action>")
 
@@ -119,6 +158,24 @@ def register(subparsers: Any) -> None:
     _add_common_flags(p_run)
     p_run.set_defaults(func=_cmd_run)
 
+    p_sb = sub.add_parser("sandbox", help="在隔离沙箱（工作区/Shell/Skills/Memory）中执行。")
+    sb_sub = p_sb.add_subparsers(dest="sandbox_action", metavar="<sandbox_action>")
+
+    p_sb_auth = sb_sub.add_parser("author", help="沙箱内读取契约与 Skills 生成并验证用例草案。")
+    p_sb_auth.add_argument("project", help="项目名或路径（如 demo）。")
+    p_sb_auth.add_argument("prompt", help="补测需求描述。")
+    p_sb_auth.add_argument("--openapi", default="", help="可选 OpenAPI 契约文件路径。")
+    _add_sandbox_flags(p_sb_auth)
+    p_sb_auth.set_defaults(func=_cmd_sandbox_author)
+
+    p_sb_heal = sb_sub.add_parser("heal", help="沙箱内诊断并自愈失败用例（禁删断言）。")
+    p_sb_heal.add_argument("project", help="项目名或路径（如 demo）。")
+    p_sb_heal.add_argument("case", help="目标用例名。")
+    p_sb_heal.add_argument("--bundle", default="", help="可选失败包 JSON 文件路径。")
+    _add_sandbox_flags(p_sb_heal)
+    p_sb_heal.set_defaults(func=_cmd_sandbox_heal)
+
+    p_sb.set_defaults(func=lambda _a: (p_sb.print_help(), 2)[1])
     agent_p.set_defaults(func=lambda _a: (agent_p.print_help(), 2)[1])
 
 

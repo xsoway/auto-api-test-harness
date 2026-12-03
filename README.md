@@ -203,7 +203,7 @@ LLMOFF=1 AH_LOCAL_OBS=0 uv run --locked ah debug demo health-check --stub
 LLMOFF=1 AH_LOCAL_OBS=0 AH_TRACE_ENABLED=0 uv run --locked pytest -q -p no:cacheprovider tests projects/demo
 ```
 
-Expect **723 passed** (current version: 719 in `tests/` + 4 in `projects/demo`).
+Expect **728 passed** (current version: 724 in `tests/` + 4 in `projects/demo`).
 
 ### Build release artifacts
 
@@ -308,6 +308,7 @@ Built on `openai-agents` (`CoordinatorAgent` / `RCAAgent` / `HealAgent` / `Autho
 ```bash
 LLMOFF=1 AH_LOCAL_OBS=0 uv run --locked ah agent rca demo --snapshot snap-1 --json
 LLMOFF=1 AH_LOCAL_OBS=0 uv run --locked ah agent heal demo users_single --json
+LLMOFF=1 AH_LOCAL_OBS=0 uv run --locked ah agent sandbox author demo "Add boundary case" --backend local --json
 ```
 
 ### Optional Laya decision gate

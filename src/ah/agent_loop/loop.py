@@ -11,6 +11,7 @@ from agents import (
     MaxTurnsExceeded,
     Model,
     OutputGuardrailTripwireTriggered,
+    RunConfig,
     Runner,
 )
 
@@ -49,6 +50,7 @@ class AgentLoopRunner:
         context: HarnessToolContext,
         mode: LoopMode = "react",
         max_turns: Optional[int] = None,
+        run_config: Optional[RunConfig] = None,
     ) -> AgentLoopResult:
         hooks = HarnessRunHooks()
         turns_budget = 1 if mode == "pipeline" else (max_turns or self.default_max_turns)
@@ -59,6 +61,7 @@ class AgentLoopRunner:
                 context=context,
                 max_turns=turns_budget,
                 hooks=hooks,
+                run_config=run_config,
             )
             final_out = result.final_output
             if hasattr(final_out, "model_dump"):
@@ -117,6 +120,7 @@ class AgentLoopRunner:
         context: HarnessToolContext,
         mode: LoopMode = "react",
         max_turns: Optional[int] = None,
+        run_config: Optional[RunConfig] = None,
     ) -> AgentLoopResult:
         return asyncio.run(
             self.run_async(
@@ -125,6 +129,7 @@ class AgentLoopRunner:
                 context=context,
                 mode=mode,
                 max_turns=max_turns,
+                run_config=run_config,
             )
         )
 
@@ -208,3 +213,103 @@ class AgentLoopRunner:
         m = model or build_model("strong")
         agent = build_coordinator_agent(m, mode=mode)
         return self.run_sync(agent, prompt, context=context, mode=mode, max_turns=max_turns)
+
+    def run_sandbox_author(
+        self,
+        context: HarnessToolContext,
+        prompt: str,
+        *,
+        backend: Literal["local", "docker"] = "local",
+        openapi_path: Optional[str] = None,
+        skills_dir: Optional[str] = None,
+        enable_memory: bool = True,
+        snapshot_dir: Optional[str] = None,
+        max_turns: int = 10,
+        model: Optional[Model] = None,
+    ) -> AgentLoopResult:
+        import json
+
+        from .sandbox import (
+            build_project_manifest,
+            build_sandbox_author_agent,
+            build_sandbox_run_config,
+        )
+
+        proj = context.project_dir or context.resolved_drafts_dir().parent
+        manifest = build_project_manifest(
+            proj, openapi_path=openapi_path, include_memory=enable_memory
+        )
+        run_cfg = build_sandbox_run_config(
+            backend=backend, manifest=manifest, snapshot_dir=snapshot_dir
+        )
+        default_path = next(iter(sorted(context.openapi_paths)), "/health")
+        default_payload = json.dumps(
+            {
+                "case_name": "sandbox_draft_case",
+                "method": "GET",
+                "path": default_path,
+                "request": {"method": "GET", "path": default_path},
+                "assert_": {"status_code": 200, "jsonpath": {"$.ok": True}},
+                "tags": ["data:synthetic"],
+                "modeling_notes": ["LLMOFF 离线确定性沙箱兜底草案"],
+            },
+            ensure_ascii=False,
+        )
+        m = model or build_model("strong", default_mock_text=default_payload)
+        agent = build_sandbox_author_agent(
+            m, manifest=manifest, skills_dir=skills_dir, enable_memory=enable_memory
+        )
+        return self.run_sync(
+            agent, prompt, context=context, mode="react", max_turns=max_turns, run_config=run_cfg
+        )
+
+    def run_sandbox_heal(
+        self,
+        context: HarnessToolContext,
+        case_name: str,
+        prompt: Optional[str] = None,
+        *,
+        backend: Literal["local", "docker"] = "local",
+        failure_bundle_path: Optional[str] = None,
+        skills_dir: Optional[str] = None,
+        enable_memory: bool = True,
+        snapshot_dir: Optional[str] = None,
+        max_turns: int = 10,
+        model: Optional[Model] = None,
+    ) -> AgentLoopResult:
+        import json
+
+        from .sandbox import (
+            build_project_manifest,
+            build_sandbox_heal_agent,
+            build_sandbox_run_config,
+        )
+
+        proj = context.project_dir or context.resolved_drafts_dir().parent
+        manifest = build_project_manifest(
+            proj, failure_bundle_path=failure_bundle_path, include_memory=enable_memory
+        )
+        run_cfg = build_sandbox_run_config(
+            backend=backend, manifest=manifest, snapshot_dir=snapshot_dir
+        )
+        case = context.cases.get(case_name)
+        default_payload = json.dumps(
+            {
+                "case_name": case_name,
+                "snapshot_id": context.snapshot_id,
+                "proposed_request": dict(case.request or {}) if case else {},
+                "proposed_assert": dict(case.assert_ or {}) if case else {},
+                "draft_path": "",
+                "red_green_verified": False,
+                "reason": "LLMOFF 离线确定性沙箱兜底，未修改原用例",
+            },
+            ensure_ascii=False,
+        )
+        m = model or build_model("strong", default_mock_text=default_payload)
+        agent = build_sandbox_heal_agent(
+            m, manifest=manifest, skills_dir=skills_dir, enable_memory=enable_memory
+        )
+        task = prompt or f"请在沙箱中诊断并尝试自愈失败用例 {case_name!r}，保留全部原有业务断言。"
+        return self.run_sync(
+            agent, task, context=context, mode="react", max_turns=max_turns, run_config=run_cfg
+        )

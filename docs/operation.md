@@ -111,6 +111,10 @@ LLMOFF=1 AH_LOCAL_OBS=0 uv run --locked ah agent heal demo users_single --mode r
 
 # 3) CoordinatorAgent 通过原生 Handoffs 自主分派
 LLMOFF=1 AH_LOCAL_OBS=0 uv run --locked ah agent run demo "排查本次失败并定位根因" --json
+
+# 4) SandboxAgent 隔离工作区（挂载项目/契约/延迟加载 Skills/长期记忆 Memory，支持 local/docker 切换）
+LLMOFF=1 AH_LOCAL_OBS=0 uv run --locked ah agent sandbox author demo "补充库存不足负向用例" --backend local --json
+LLMOFF=1 AH_LOCAL_OBS=0 uv run --locked ah agent sandbox heal demo users_single --backend local --json
 ```
 
 ### 机械质量门禁与快照失败包

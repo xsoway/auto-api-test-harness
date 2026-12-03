@@ -2,6 +2,16 @@
 
 All notable changes to `auto-api-test-harness` are documented in this file.
 
+## [Unreleased]
+
+### Added
+- **OpenAI Agents SDK Sandbox Agents (`src/ah/agent_loop/sandbox.py`)**:
+  - `build_project_manifest()` with declarative mounts (`project/`, `drafts/`, `memories/`, optional `openapi.yaml` & `failure_bundle.json`), explicit `SandboxPathGrant`, and automatic secret-env stripping.
+  - `build_sandbox_capabilities()` combining `Filesystem`, `Shell`, `Compaction`, lazy-loaded `Skills` (`skills/auto-api-test-harness/`), and project `Memory` (`memories/MEMORY.md`).
+  - `build_sandbox_run_config()` supporting `UnixLocalSandboxClient` (`local`) and lazy `DockerSandboxClient` (`docker`) + `LocalSnapshotSpec`.
+  - `AgentLoopRunner.run_async(..., run_config=...)`, `run_sandbox_author()`, `run_sandbox_heal()`, and CLI `ah agent sandbox author / heal`.
+  - Offline integration tests (`tests/test_sandbox_agents.py`, **728 passed** total).
+
 ## [2.0.0] — 2026-12-03 · OpenAI Agents SDK + Harness + AgentLoop & Paper & Anchor Report
 
 ### Added

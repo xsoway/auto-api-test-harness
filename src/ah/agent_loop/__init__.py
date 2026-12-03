@@ -11,6 +11,13 @@ from __future__ import annotations
 
 from .loop import AgentLoopRunner
 from .runtime import DeterministicMockModel, build_model
+from .sandbox import (
+    build_project_manifest,
+    build_sandbox_author_agent,
+    build_sandbox_capabilities,
+    build_sandbox_heal_agent,
+    build_sandbox_run_config,
+)
 from .schemas import AgentLoopResult, AuthorProposal, HealProposal, RCAReport
 
 __all__ = [
@@ -21,4 +28,9 @@ __all__ = [
     "HealProposal",
     "RCAReport",
     "build_model",
+    "build_project_manifest",
+    "build_sandbox_author_agent",
+    "build_sandbox_capabilities",
+    "build_sandbox_heal_agent",
+    "build_sandbox_run_config",
 ]
